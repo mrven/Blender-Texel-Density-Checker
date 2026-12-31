@@ -15,6 +15,7 @@ from . import utils
 from . import props
 from .constants import *
 from .cpp_interface import TDCoreWrapper
+from .core_td_operators import _snapshot_mesh_state, _restore_edit_mesh_state, _restore_mesh_state
 
 # Draw Reference Gradient Line for Color Visualizer
 def draw_callback_px(_, __):
@@ -185,13 +186,18 @@ class CheckerAssign(bpy.types.Operator):
 		if start_active_obj is None:
 			return {"CANCELLED"}
 
-		start_mode = context.object.mode
+		start_mode = start_active_obj.mode
 
-		if len(bpy.context.selected_objects) == 0:
+		if len(context.selected_objects) == 0:
 			start_active_obj.select_set(True)
 
-		need_select_again_obj = context.selected_objects
-		start_selected_obj = context.objects_in_mode if start_mode == 'EDIT' else context.selected_objects
+		need_select_again_obj = list(context.selected_objects)
+		start_selected_obj = list(context.objects_in_mode if start_mode == 'EDIT' else context.selected_objects)
+		mesh_states = {
+			obj: _snapshot_mesh_state(obj.data)
+			for obj in start_selected_obj
+			if obj.type == 'MESH'
+		}
 
 		# Get texture size from panel
 		checker_resolution_x, checker_resolution_y = utils.get_texture_resolution()
@@ -265,59 +271,68 @@ class CheckerAssign(bpy.types.Operator):
 		if tex_node:
 			tex_node.image = checker_texture
 
-		bpy.ops.object.mode_set(mode='OBJECT')
-
 		bm = bmesh.new()
 
-		if td.checker_method == 'STORE':
-			for obj in start_selected_obj:
-				if obj.type != 'MESH' or obj.td_settings:
-					continue
-				bm.clear()
-				bm.from_mesh(obj.data)
-				bm.faces.ensure_lookup_table()
-				for face in bm.faces:
-					obj.td_settings.add().mat_index = face.material_index
+		try:
+			bpy.ops.object.mode_set(mode='OBJECT')
 
-		bm.free()
+			if td.checker_method == 'STORE':
+				for obj in start_selected_obj:
+					if obj.type != 'MESH' or obj.td_settings:
+						continue
+					bm.clear()
+					bm.from_mesh(obj.data)
+					bm.faces.ensure_lookup_table()
+					for face in bm.faces:
+						obj.td_settings.add().mat_index = face.material_index
 
-		# Remove all materials if REPLACE method
-		if td.checker_method == 'REPLACE':
-			for obj in start_selected_obj:
-				if obj.type == 'MESH':
-					obj.data.materials.clear()
+			# Remove all materials if REPLACE method
+			if td.checker_method == 'REPLACE':
+				for obj in start_selected_obj:
+					if obj.type == 'MESH':
+						obj.data.materials.clear()
+						obj.data.materials.append(td_checker_material)
+
+			# For STORE method, only assign if not already assigned
+			if td.checker_method == 'STORE':
+				for obj in start_selected_obj:
+					if obj.type != 'MESH':
+						continue
+
+					if any(mat and mat.is_td_material for mat in obj.data.materials):
+						continue
+
+					bpy.ops.object.select_all(action='DESELECT')
+					context.view_layer.objects.active = obj
+					obj.select_set(True)
+
 					obj.data.materials.append(td_checker_material)
+					mat_index = len(obj.data.materials) - 1
+					bpy.ops.object.mode_set(mode='EDIT')
+					try:
+						bpy.ops.mesh.reveal()
+						bpy.ops.mesh.select_all(action='SELECT')
+						obj.active_material_index = mat_index
+						bpy.ops.object.material_slot_assign()
+					finally:
+						if obj.data.is_editmode:
+							_restore_edit_mesh_state(obj.data, mesh_states[obj])
+						if context.object is not None and context.object.mode != 'OBJECT':
+							bpy.ops.object.mode_set(mode='OBJECT')
+						_restore_mesh_state(obj.data, mesh_states[obj])
+		finally:
+			bm.free()
 
-		# For STORE method, only assign if not already assigned
-		if td.checker_method == 'STORE':
-			for obj in start_selected_obj:
-				if obj.type != 'MESH':
-					continue
-
-				if any(mat and mat.is_td_material for mat in obj.data.materials):
-					continue
-
-				bpy.ops.object.select_all(action='DESELECT')
-				bpy.context.view_layer.objects.active = obj
+			# Restore original selection and mode even if material assignment fails
+			if context.object is not None and context.object.mode != 'OBJECT':
+				bpy.ops.object.mode_set(mode='OBJECT')
+			bpy.ops.object.select_all(action='DESELECT')
+			for obj in need_select_again_obj:
 				obj.select_set(True)
 
-				obj.data.materials.append(td_checker_material)
-				mat_index = len(obj.data.materials) - 1
-				bpy.ops.object.mode_set(mode='EDIT')
-				bpy.ops.mesh.reveal()
-				bpy.ops.mesh.select_all(action='SELECT')
-				obj.active_material_index = mat_index
-				bpy.ops.object.material_slot_assign()
-				bpy.ops.object.mode_set(mode='OBJECT')
-
-		# Restore original selection and mode
-		bpy.ops.object.select_all(action='DESELECT')
-		for obj in need_select_again_obj:
-			obj.select_set(True)
-
-		context.view_layer.objects.active = start_active_obj
-		if start_mode == 'EDIT':
-			bpy.ops.object.mode_set(mode='EDIT')
+			context.view_layer.objects.active = start_active_obj
+			if start_mode != 'OBJECT':
+				bpy.ops.object.mode_set(mode=start_mode)
 
 		utils.print_execution_time("Assign of Checker Material", start_time)
 		return {'FINISHED'}
@@ -677,8 +692,10 @@ class BakeTDToVC(bpy.types.Operator):
 		if start_mode == 'EDIT':
 			bpy.ops.object.mode_set(mode='EDIT')
 
-		# Activate VC shading in viewport and show gradient line
-		context.space_data.shading.color_type = 'VERTEX'
+		# Activate VC shading when called from a 3D View
+		shading = getattr(context.space_data, 'shading', None)
+		if shading is not None:
+			shading.color_type = 'VERTEX'
 		if td.bake_vc_mode in {'TD_FACES_TO_VC', 'TD_ISLANDS_TO_VC', 'UV_SPACE_TO_VC', 'DISTORTION'}:
 			props.show_gradient(self, context)
 

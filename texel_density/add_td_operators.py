@@ -19,32 +19,44 @@ class TexelDensityCopy(bpy.types.Operator):
 		td = context.scene.td
 		start_active_obj = context.active_object
 
-		if len(bpy.context.selected_objects) < 2:
+		if len(context.selected_objects) < 2:
 			self.report({'INFO'}, "Select at least 2 meshes")
 			return {"FINISHED"}
 
-		start_selected_obj = context.selected_objects
+		if start_active_obj is None:
+			return {"CANCELLED"}
 
-		# Calculate TD for active object only and copy value to "Set TD Value" field
-		bpy.ops.object.select_all(action='DESELECT')
-		start_active_obj.select_set(True)
-		bpy.context.view_layer.objects.active = start_active_obj
-		bpy.ops.object.texel_density_check()
-		td.density_set = td.density
+		start_mode = start_active_obj.mode
+		start_selected_obj = list(context.objects_in_mode if start_mode == 'EDIT' else context.selected_objects)
 
-		# Set calculated TD for all other selected objects
-		for obj in start_selected_obj:
-			if (obj.type == 'MESH' and len(obj.data.uv_layers) > 0
-				and len(obj.data.polygons) > 0) and not obj == start_active_obj:
-				bpy.ops.object.select_all(action='DESELECT')
+		try:
+			bpy.ops.object.mode_set(mode='OBJECT')
+
+			# Calculate TD for active object only and copy value to "Set TD Value" field
+			bpy.ops.object.select_all(action='DESELECT')
+			start_active_obj.select_set(True)
+			context.view_layer.objects.active = start_active_obj
+			bpy.ops.object.texel_density_check()
+			td.density_set = td.density
+
+			# Set calculated TD for all other selected objects
+			for obj in start_selected_obj:
+				if (obj.type == 'MESH' and len(obj.data.uv_layers) > 0
+					and len(obj.data.polygons) > 0) and not obj == start_active_obj:
+					bpy.ops.object.select_all(action='DESELECT')
+					obj.select_set(True)
+					context.view_layer.objects.active = obj
+					bpy.ops.object.texel_density_set()
+		finally:
+			# Restore the original objects and mode even if a nested operator fails
+			if context.object is not None and context.object.mode != 'OBJECT':
+				bpy.ops.object.mode_set(mode='OBJECT')
+			bpy.ops.object.select_all(action='DESELECT')
+			for obj in start_selected_obj:
 				obj.select_set(True)
-				bpy.context.view_layer.objects.active = obj
-				bpy.ops.object.texel_density_set()
-
-		# Select Objects Again
-		for obj in start_selected_obj:
-			obj.select_set(True)
-		bpy.context.view_layer.objects.active = start_active_obj
+			context.view_layer.objects.active = start_active_obj
+			if start_mode != 'OBJECT':
+				bpy.ops.object.mode_set(mode=start_mode)
 
 		utils.print_execution_time("Copy TD", start_time)
 		return {'FINISHED'}
@@ -103,9 +115,11 @@ class PresetSet(bpy.types.Operator):
 			# Store value from panel, set preset value and call Set TD
 			saved_td_value = td.density_set
 			td.density_set = self.td_value
-			bpy.ops.object.texel_density_set()
-			# Restore saved value
-			td.density_set = saved_td_value
+			try:
+				bpy.ops.object.texel_density_set()
+			finally:
+				# Restore saved value even if Set TD fails
+				td.density_set = saved_td_value
 		else:
 			td.density_set = self.td_value
 			bpy.ops.object.texel_density_set()
