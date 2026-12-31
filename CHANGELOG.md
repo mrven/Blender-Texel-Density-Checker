@@ -1,5 +1,15 @@
 # Texel Density Checker Changelog
 
+## Texel Density Checker 2027.1
+
+### New
+
+* Added cross-object UV island coloring with "By Match" and "By Overlap" modes (#21)
+
+### Changed
+
+* Improved UV island colors: brighter values and more distinct hues
+
 ## Texel Density Checker 2026.1.1
 
 ### Fix

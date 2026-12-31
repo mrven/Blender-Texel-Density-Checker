@@ -38,12 +38,19 @@ Set min and max value for visualization of Texel Density or UV Space.
 
 ### Island Detect Mode (UV Islands mode only)
 
-How to detect UV islands.
+How UV islands are grouped for coloring.
 
-| Value      | Description                                                                              |
-|------------|------------------------------------------------------------------------------------------|
-| By Island  | Each is colored with a different color                                                   | 
-| By Overlap | Overlapping UV islands are colored with the same color. Works for each object separately |
+| Value      | Description                                                                                   |
+|------------|-----------------------------------------------------------------------------------------------|
+| By Island  | Each island is colored with a different color                                                  |
+| By Match   | Identical UV islands on different selected objects are colored with the same color             |
+| By Overlap | Any intersecting UV islands on different selected objects share a color, including overlap chains |
+
+**By Match** compares UV shape, area, and position. Islands with different triangulation can still match, while partial overlaps and contained islands of a different size do not.
+
+**By Overlap** detects any shared UV area. Overlap groups are transitive: if island A overlaps B and B overlaps C, all three islands receive the same color.
+
+Cross-object comparisons preserve the island detection within each object. Colors use a random starting hue and distributed hue steps with full brightness to make consecutive color assignments easier to distinguish.
 
 ### Range (UV Distortion mode only)
 

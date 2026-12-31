@@ -1,7 +1,6 @@
 import bpy
 import bmesh
 import math
-import colorsys
 import blf
 import gpu
 import random
@@ -497,6 +496,26 @@ class BakeTDToVC(bpy.types.Operator):
 				bake_vc_min_td = min_td
 				bake_vc_max_td = max_td
 
+		islands_by_object = {}
+		group_by_island = {}
+		if td.bake_vc_mode == "UV_ISLANDS_TO_VC" and td.uv_islands_to_vc_mode in {'MATCH', 'OVERLAP'}:
+			objects_islands = []
+			for obj in start_selected_obj:
+				if obj.type != 'MESH' or len(obj.data.uv_layers) == 0 or len(obj.data.polygons) == 0:
+					continue
+
+				islands_list = bpy_extras.mesh_utils.mesh_linked_uv_islands(obj.data)
+				islands_by_object[obj.name] = islands_list
+				objects_islands.append((obj.name, obj.data, islands_list))
+
+			group_by_island = utils.get_uv_island_overlap_groups(
+				objects_islands,
+				match_only=td.uv_islands_to_vc_mode == 'MATCH',
+			)
+
+		island_group_colors = {}
+		color_hue_offset = random.random()
+		color_index = 0
 		bm = bmesh.new()
 
 		for obj in start_selected_obj:
@@ -529,9 +548,9 @@ class BakeTDToVC(bpy.types.Operator):
 			mesh_data.vertex_colors[TD_VC_NAME].active = True
 
 			# Get UV islands
-			if td.bake_vc_mode == "UV_ISLANDS_TO_VC" and td.uv_islands_to_vc_mode == "OVERLAP":
-				# Overlapping islands like one island
-				islands_list = bpy_extras.mesh_utils.mesh_linked_uv_islands(mesh_data)
+			if td.bake_vc_mode == "UV_ISLANDS_TO_VC" and td.uv_islands_to_vc_mode in {'MATCH', 'OVERLAP'}:
+				# Related islands from all selected objects share one color
+				islands_list = islands_by_object[obj.name]
 			elif td.bake_vc_mode in {'UV_ISLANDS_TO_VC', 'UV_SPACE_TO_VC', 'TD_ISLANDS_TO_VC'}:
 				# Overlapping islands like separated islands
 				islands_list = utils.get_uv_islands()
@@ -561,12 +580,15 @@ class BakeTDToVC(bpy.types.Operator):
 
 			# Assign random color for each island
 			elif td.bake_vc_mode == "UV_ISLANDS_TO_VC":
-				for uv_island in islands_list:
-					hue = random.randint(0, 9) / 10
-					saturation = random.randint(7, 9) / 10
-					value = random.randint(2, 9) / 10
-					r, g, b = colorsys.hsv_to_rgb(hue, saturation, value)
-					color = (r, g, b, 1)
+				for island_index, uv_island in enumerate(islands_list):
+					group_id = group_by_island.get((obj.name, island_index))
+					if group_id is not None and group_id in island_group_colors:
+						color = island_group_colors[group_id]
+					else:
+						color = utils.get_island_color(color_index, color_hue_offset)
+						color_index += 1
+						if group_id is not None:
+							island_group_colors[group_id] = color
 
 					for face_id in uv_island:
 						for loop in bm.faces[face_id].loops:

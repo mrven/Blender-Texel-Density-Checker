@@ -331,6 +331,212 @@ def get_uv_islands():
 	return uv_islands
 
 
+def _uv_triangle_bounds(triangle):
+	return (
+		min(point[0] for point in triangle),
+		max(point[0] for point in triangle),
+		min(point[1] for point in triangle),
+		max(point[1] for point in triangle),
+	)
+
+
+def _uv_bounds_overlap(bounds_a, bounds_b):
+	epsilon = 1e-9
+	return not (
+		bounds_a[1] <= bounds_b[0] + epsilon
+		or bounds_b[1] <= bounds_a[0] + epsilon
+		or bounds_a[3] <= bounds_b[2] + epsilon
+		or bounds_b[3] <= bounds_a[2] + epsilon
+	)
+
+
+def _cross_2d(vector_a, vector_b):
+	return vector_a[0] * vector_b[1] - vector_a[1] * vector_b[0]
+
+
+def _clip_uv_triangle(triangle, edge_start, edge_end):
+	result = []
+	edge = (edge_end[0] - edge_start[0], edge_end[1] - edge_start[1])
+	previous = triangle[-1]
+	previous_offset = (previous[0] - edge_start[0], previous[1] - edge_start[1])
+	previous_distance = _cross_2d(edge, previous_offset)
+	previous_inside = previous_distance >= -1e-12
+
+	for current in triangle:
+		current_offset = (current[0] - edge_start[0], current[1] - edge_start[1])
+		current_distance = _cross_2d(edge, current_offset)
+		current_inside = current_distance >= -1e-12
+
+		if current_inside != previous_inside:
+			denominator = previous_distance - current_distance
+			if abs(denominator) > 1e-20:
+				factor = previous_distance / denominator
+				result.append((
+					previous[0] + (current[0] - previous[0]) * factor,
+					previous[1] + (current[1] - previous[1]) * factor,
+				))
+
+		if current_inside:
+			result.append(current)
+
+		previous = current
+		previous_distance = current_distance
+		previous_inside = current_inside
+
+	return result
+
+
+def _uv_polygon_area(polygon):
+	if len(polygon) < 3:
+		return 0.0
+
+	twice_area = 0.0
+	origin = polygon[0]
+	for index in range(1, len(polygon) - 1):
+		vector_a = (polygon[index][0] - origin[0], polygon[index][1] - origin[1])
+		vector_b = (polygon[index + 1][0] - origin[0], polygon[index + 1][1] - origin[1])
+		twice_area += _cross_2d(vector_a, vector_b)
+
+	return abs(twice_area) * 0.5
+
+
+def _uv_triangles_intersection_area(triangle_a, triangle_b):
+	intersection = list(triangle_a)
+	for index in range(3):
+		if len(intersection) < 3:
+			return 0.0
+		intersection = _clip_uv_triangle(intersection, triangle_b[index], triangle_b[(index + 1) % 3])
+
+	return _uv_polygon_area(intersection)
+
+
+def _uv_islands_intersection_area(record_a, record_b, stop_after_first=False):
+	total_area = 0.0
+	for triangle_a, bounds_a in record_a["triangles"]:
+		for triangle_b, bounds_b in record_b["triangles"]:
+			if not _uv_bounds_overlap(bounds_a, bounds_b):
+				continue
+
+			intersection_area = _uv_triangles_intersection_area(triangle_a, triangle_b)
+			if intersection_area > 1e-12:
+				if stop_after_first:
+					return intersection_area
+				total_area += intersection_area
+
+	return total_area
+
+
+def _uv_islands_match(record_a, record_b, intersection_area):
+	area_a = record_a["area"]
+	area_b = record_b["area"]
+	tolerance = max(max(area_a, area_b) * 1e-5, 1e-12)
+	return (
+		abs(area_a - area_b) <= tolerance
+		and abs(intersection_area - area_a) <= tolerance
+		and abs(intersection_area - area_b) <= tolerance
+	)
+
+
+def get_uv_island_overlap_groups(objects_islands, match_only=False):
+	"""Return common group IDs for matching or overlapping UV islands."""
+	records = []
+
+	for object_name, mesh_data, islands_list in objects_islands:
+		mesh_data.calc_loop_triangles()
+		uv_layer = mesh_data.uv_layers.active.data
+		triangles_by_face = [[] for _ in mesh_data.polygons]
+
+		for loop_triangle in mesh_data.loop_triangles:
+			triangle = []
+			for loop_index in loop_triangle.loops:
+				uv = uv_layer[loop_index].uv
+				triangle.append((uv.x, uv.y))
+
+			twice_area = _cross_2d(
+				(triangle[1][0] - triangle[0][0], triangle[1][1] - triangle[0][1]),
+				(triangle[2][0] - triangle[0][0], triangle[2][1] - triangle[0][1]),
+			)
+			if abs(twice_area) <= 1e-12:
+				continue
+			if twice_area < 0:
+				triangle[1], triangle[2] = triangle[2], triangle[1]
+
+			triangles_by_face[loop_triangle.polygon_index].append(
+				(tuple(triangle), _uv_triangle_bounds(triangle)))
+
+		for island_index, face_indices in enumerate(islands_list):
+			triangles = []
+			for face_index in face_indices:
+				triangles.extend(triangles_by_face[face_index])
+
+			bounds = None
+			if triangles:
+				triangle_bounds = [triangle[1] for triangle in triangles]
+				bounds = (
+					min(bound[0] for bound in triangle_bounds),
+					max(bound[1] for bound in triangle_bounds),
+					min(bound[2] for bound in triangle_bounds),
+					max(bound[3] for bound in triangle_bounds),
+				)
+
+			records.append({
+				"key": (object_name, island_index),
+				"object_name": object_name,
+				"bounds": bounds,
+				"triangles": triangles,
+				"area": sum(_uv_polygon_area(triangle) for triangle, _ in triangles),
+			})
+
+	parents = list(range(len(records)))
+
+	def find_root(index):
+		while parents[index] != index:
+			parents[index] = parents[parents[index]]
+			index = parents[index]
+		return index
+
+	for index_a, record_a in enumerate(records):
+		if record_a["bounds"] is None:
+			continue
+
+		for index_b in range(index_a + 1, len(records)):
+			record_b = records[index_b]
+			if record_a["object_name"] == record_b["object_name"] or record_b["bounds"] is None:
+				continue
+			if find_root(index_a) == find_root(index_b):
+				continue
+			if not _uv_bounds_overlap(record_a["bounds"], record_b["bounds"]):
+				continue
+
+			intersection_area = _uv_islands_intersection_area(
+				record_a,
+				record_b,
+				stop_after_first=not match_only,
+			)
+			should_join = _uv_islands_match(record_a, record_b, intersection_area) if match_only else intersection_area > 1e-12
+			if should_join:
+				root_a = find_root(index_a)
+				root_b = find_root(index_b)
+				parents[root_b] = root_a
+
+	group_ids = {}
+	root_group_ids = {}
+	for index, record in enumerate(records):
+		root = find_root(index)
+		if root not in root_group_ids:
+			root_group_ids[root] = len(root_group_ids)
+		group_ids[record["key"]] = root_group_ids[root]
+
+	return group_ids
+
+
+def get_island_color(index, hue_offset):
+	# Golden-ratio hue steps keep consecutive colors visually distinct.
+	hue = (hue_offset + index * 0.61803398875) % 1.0
+	red, green, blue = colorsys.hsv_to_rgb(hue, 0.7, 1.0)
+	return red, green, blue, 1
+
+
 def saturate(val):
 	return max(min(val, 1), 0)
 

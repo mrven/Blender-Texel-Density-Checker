@@ -249,7 +249,7 @@ def panel_draw(layout, context):
 # Panel in 3D View
 class TDAddonView3DPanel(bpy.types.Panel):
 	bl_idname = "VIEW3D_PT_texel_density_checker"
-	bl_label = "Texel Density Checker 2026.1"
+	bl_label = "Texel Density Checker 2027.1"
 	bl_space_type = "VIEW_3D"
 	bl_region_type = "UI"
 	bl_category = "Texel Density"
@@ -266,7 +266,7 @@ class TDAddonView3DPanel(bpy.types.Panel):
 # Panel in UV Editor
 class TDAddonUVPanel(bpy.types.Panel):
 	bl_idname = "UV_PT_texel_density_checker"
-	bl_label = "Texel Density Checker 2026.1"
+	bl_label = "Texel Density Checker 2027.1"
 	bl_space_type = "IMAGE_EDITOR"
 	bl_region_type = "UI"
 	bl_category = "Texel Density"

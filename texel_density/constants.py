@@ -72,8 +72,9 @@ TD_BAKE_VC_MODE_ITEMS = (('TD_FACES_TO_VC', 'Texel (by Face)', ''),
 						 ('UV_SPACE_TO_VC', 'UV Space (%)', ''),
 						 ('DISTORTION', 'UV Distortion', ''))
 
-TD_BAKE_UV_ISLANDS_MODE_ITEMS = (('ISLAND', 'By Island', ''),
-                                 ('OVERLAP', 'By Overlap', ''))
+TD_BAKE_UV_ISLANDS_MODE_ITEMS = (('ISLAND', 'By Island', 'Each UV island gets its own color'),
+                                 ('MATCH', 'By Match', 'Identical UV islands share a color'),
+                                 ('OVERLAP', 'By Overlap', 'Intersecting UV islands share a color, including transitive overlaps'))
 
 TD_SELECT_MODE_ITEMS = (('FACES_BY_TD', 'Faces (by Texel)', ''),
                         ('ISLANDS_BY_TD', 'Islands (by Texel)', ''),
