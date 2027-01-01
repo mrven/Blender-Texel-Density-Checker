@@ -91,7 +91,10 @@ class CalculatedToSelect(bpy.types.Operator):
 		td = context.scene.td
 
 		# Copying UV area or TD depends on current select mode
-		td['select_value'] = td.uv_space if td.select_mode == "ISLANDS_BY_SPACE" else td.density
+		if td.select_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
+			td.target_td = float(td.density)
+		else:
+			td['select_value'] = td.uv_space if td.select_mode == "ISLANDS_BY_SPACE" else td.density
 
 		utils.print_execution_time("Calculated TD to Select", start_time)
 		return {'FINISHED'}
@@ -162,6 +165,8 @@ class SelectByTDOrUVSpace(bpy.types.Operator):
 		tdcore_lib = TDCoreWrapper() if utils.get_preferences().calculation_backend == 'CPP' else None
 
 		def is_in_threshold(value):
+			if td.select_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
+				return utils.get_target_td_status(value, td.target_td, td.target_td_tolerance) != 0
 			if td.select_type == "EQUAL":
 				return (search_value - select_threshold) <= value <= (search_value + select_threshold)
 			elif td.select_type == "LESS":
@@ -187,15 +192,15 @@ class SelectByTDOrUVSpace(bpy.types.Operator):
 			islands_list = utils.get_uv_islands()
 			face_td_area_list = utils.calculate_td_area_to_list(tdcore_lib)
 
-			if td.select_mode == "FACES_BY_TD":
+			if td.select_mode in {"FACES_BY_TD", "TARGET_TD_FACES"}:
 				for face_id in range(face_count):
 					val = face_td_area_list[face_id][0]
 					if is_in_threshold(val):
 						searched_faces.append(face_id)
 
-			elif td.select_mode in {"ISLANDS_BY_TD", "ISLANDS_BY_SPACE"}:
+			elif td.select_mode in {"ISLANDS_BY_TD", "ISLANDS_BY_SPACE", "TARGET_TD_ISLANDS"}:
 				for uv_island in islands_list:
-					if td.select_mode == "ISLANDS_BY_TD":
+					if td.select_mode in {"ISLANDS_BY_TD", "TARGET_TD_ISLANDS"}:
 						island_area = sum(face_td_area_list[face_id][1] for face_id in uv_island) or 1e-6
 						island_td = sum(
 							face_td_area_list[face_id][0] * face_td_area_list[face_id][1] for face_id in uv_island) / island_area

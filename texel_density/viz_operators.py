@@ -17,6 +17,26 @@ from .constants import *
 from .cpp_interface import TDCoreWrapper
 from .core_td_operators import _snapshot_mesh_state, _restore_edit_mesh_state, _restore_mesh_state
 
+
+def _get_target_td_color(value, target, tolerance):
+	status = utils.get_target_td_status(value, target, tolerance)
+	if status < 0:
+		return TD_TARGET_BELOW_COLOR
+	if status > 0:
+		return TD_TARGET_ABOVE_COLOR
+	return TD_TARGET_IN_RANGE_COLOR
+
+
+def _get_uv_bounds_color(face, uv_layer):
+	"""Return blue for faces inside the 0-1 UV tile and red for faces outside it."""
+	inside = all(
+		-UV_BOUNDS_EPSILON <= loop[uv_layer].uv.x <= 1.0 + UV_BOUNDS_EPSILON
+		and -UV_BOUNDS_EPSILON <= loop[uv_layer].uv.y <= 1.0 + UV_BOUNDS_EPSILON
+		for loop in face.loops
+	)
+	return UV_BOUNDS_INSIDE_COLOR if inside else UV_BOUNDS_OUTSIDE_COLOR
+
+
 # Draw Reference Gradient Line for Color Visualizer
 def draw_callback_px(_, __):
 	td = bpy.context.scene.td
@@ -537,7 +557,7 @@ class BakeTDToVC(bpy.types.Operator):
 			if td.bake_vc_mode == "UV_ISLANDS_TO_VC" and td.uv_islands_to_vc_mode in {'MATCH', 'OVERLAP'}:
 				# Related islands from all selected objects share one color
 				islands_list = islands_by_object[obj.name]
-			elif td.bake_vc_mode in {'UV_ISLANDS_TO_VC', 'UV_SPACE_TO_VC', 'TD_ISLANDS_TO_VC'}:
+			elif td.bake_vc_mode in {'UV_ISLANDS_TO_VC', 'UV_SPACE_TO_VC', 'TD_ISLANDS_TO_VC', 'TARGET_TD_ISLANDS'}:
 				# Overlapping islands like separated islands
 				islands_list = utils.get_uv_islands()
 			else:
@@ -556,11 +576,22 @@ class BakeTDToVC(bpy.types.Operator):
 			color_layer = bm.loops.layers.color.get(TD_VC_NAME)
 
 			# Calculate and assign color from TD to VC for each polygon
-			if td.bake_vc_mode == "TD_FACES_TO_VC":
+			if td.bake_vc_mode in {'TD_FACES_TO_VC', 'TARGET_TD_FACES'}:
 				td_values = np.array(face_td_area_list, dtype=np.float32)[:, 0]
-				colors = utils.value_to_color(td_values.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
+				if td.bake_vc_mode == 'TARGET_TD_FACES':
+					colors = [_get_target_td_color(value, td.target_td, td.target_td_tolerance) for value in td_values]
+				else:
+					colors = utils.value_to_color(td_values.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
 
 				for face, color in zip(bm.faces, colors):
+					for loop in face.loops:
+						loop[color_layer] = color
+
+			# Highlight faces outside the base 0-1 UV tile
+			elif td.bake_vc_mode == 'UV_BOUNDS_TO_VC':
+				uv_layer = bm.loops.layers.uv.active
+				for face in bm.faces:
+					color = _get_uv_bounds_color(face, uv_layer)
 					for loop in face.loops:
 						loop[color_layer] = color
 
@@ -599,7 +630,7 @@ class BakeTDToVC(bpy.types.Operator):
 							loop[color_layer] = color
 
 			# Calculate and assign color from TD to VC for each island (average TD between polygons of island)
-			elif td.bake_vc_mode == "TD_ISLANDS_TO_VC":
+			elif td.bake_vc_mode in {'TD_ISLANDS_TO_VC', 'TARGET_TD_ISLANDS'}:
 				td_area_array = np.asarray(face_td_area_list, dtype=np.float32)
 				td_vals = td_area_array[:, 0]
 				uv_areas = td_area_array[:, 1]
@@ -609,7 +640,10 @@ class BakeTDToVC(bpy.types.Operator):
 					for island in islands_list
 				], dtype=np.float32)
 
-				colors = utils.value_to_color(islands_td.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
+				if td.bake_vc_mode == 'TARGET_TD_ISLANDS':
+					colors = [_get_target_td_color(value, td.target_td, td.target_td_tolerance) for value in islands_td]
+				else:
+					colors = utils.value_to_color(islands_td.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
 
 				for color, uv_island in zip(colors, islands_list):
 					for face_id in uv_island:

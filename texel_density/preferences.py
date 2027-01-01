@@ -3,7 +3,8 @@ import sys
 from bpy.props import (
 	StringProperty,
 	EnumProperty,
-	BoolProperty
+	BoolProperty,
+	FloatProperty
 )
 
 from . import ui
@@ -135,7 +136,7 @@ class TDAddonPreferences(bpy.types.AddonPreferences):
 	# Defaults
 	default_units: EnumProperty(name="", items=TD_UNITS_ITEMS, update=update_save_config)
 
-	default_texture_size: EnumProperty(name="", items=TD_TEXTURE_SIZE_ITEMS, update=update_save_config)
+	default_texture_size: EnumProperty(name="", items=TD_TEXTURE_SIZE_ITEMS, default='1024', update=update_save_config)
 
 	default_custom_width: StringProperty(name="W", default="1024", update=update_save_config)
 
@@ -154,6 +155,16 @@ class TDAddonPreferences(bpy.types.AddonPreferences):
 	default_checker_uv_scale: StringProperty(name="", default="1", update=update_save_config)
 
 	default_density_set: StringProperty(name="", default="1.28", update=update_save_config)
+
+	default_target_td: FloatProperty(name="Target TD", default=10.24, min=0.001, precision=3, update=update_save_config)
+
+	default_target_td_tolerance: FloatProperty(
+		name="Tolerance",
+		default=10.0,
+		min=0.0,
+		max=100.0,
+		precision=2,
+		update=update_save_config)
 
 	default_set_method: EnumProperty(name="", items=TD_SET_METHOD_ITEMS, update=update_save_config)
 
@@ -249,6 +260,11 @@ class TDAddonPreferences(bpy.types.AddonPreferences):
 		row = box.row(align=True)
 		row.label(text='Bake VC Mode:')
 		row.prop(self, 'default_bake_vc_mode')
+		if (self.default_bake_vc_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}
+			or self.default_select_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}):
+			row = box.row(align=True)
+			row.prop(self, 'default_target_td')
+			row.prop(self, 'default_target_td_tolerance')
 		if self.default_bake_vc_mode in {'TD_FACES_TO_VC', 'TD_ISLANDS_TO_VC'}:
 			row = box.row(align=True)
 			row.label(text='Auto Min/Max Value:')

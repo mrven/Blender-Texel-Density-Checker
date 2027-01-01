@@ -27,8 +27,10 @@ Defines the resolution of the texture for density calculations.
 
 | Value         | Description                                                           |
 |---------------|-----------------------------------------------------------------------|
-| 512 - 4096 px | common square of two texture sizes (512, 1024, 2048, 4096)            | 
-| Custom        | Show input fields for non-standard (or non-square) texture dimensions |
+| 64 - 4096 px | Common power-of-two texture sizes (64, 128, 256, 512, 1024, 2048, 4096) |
+| Custom       | Show input fields for non-standard (or non-square) texture dimensions     |
+
+The default texture size is 1024 × 1024 px for new or reset preferences.
 
 ### Width (Custom Size only)
 

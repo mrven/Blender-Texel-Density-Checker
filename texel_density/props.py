@@ -6,6 +6,7 @@ from bpy.props import (
 	EnumProperty,
 	BoolProperty,
 	PointerProperty,
+	FloatProperty,
 )
 
 from . import viz_operators
@@ -277,6 +278,17 @@ def change_select_mode(_, context):
 		bpy.ops.object.texel_density_select_by_td_uv()
 
 
+def update_target_td(_, context):
+	if not _automatic_recalc_enabled(context):
+		return
+
+	td = context.scene.td
+	if context.object is not None and context.object.mode == 'EDIT' and td.select_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
+		bpy.ops.object.texel_density_select_by_td_uv()
+	if context.area.type == 'VIEW_3D' and td.bake_vc_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
+		bpy.ops.object.texel_density_vc_bake()
+
+
 def change_uv_islands_mode(_, context):
 	if _automatic_recalc_enabled(context):
 		bpy.ops.object.texel_density_vc_bake()
@@ -316,7 +328,7 @@ class TDAddonProps(bpy.types.PropertyGroup):
 		default="1.28",
 		update=filter_density_set)
 
-	texture_size: EnumProperty(name="", items=TD_TEXTURE_SIZE_ITEMS, update=change_texture_size)
+	texture_size: EnumProperty(name="", items=TD_TEXTURE_SIZE_ITEMS, default='1024', update=change_texture_size)
 
 	selected_faces: BoolProperty(
 		name="Selected Faces",
@@ -409,6 +421,23 @@ class TDAddonProps(bpy.types.PropertyGroup):
 		description="Range",
 		default="50",
 		update=filter_bake_vc_distortion_range)
+
+	target_td: FloatProperty(
+		name="Target TD",
+		description="Target texel density for visualization and selection",
+		default=10.24,
+		min=0.001,
+		precision=3,
+		update=update_target_td)
+
+	target_td_tolerance: FloatProperty(
+		name="Tolerance",
+		description="Allowed deviation from target texel density in percent",
+		default=10.0,
+		min=0.0,
+		max=100.0,
+		precision=2,
+		update=update_target_td)
 
 	uv_islands_to_vc_mode: EnumProperty(name="", items=TD_BAKE_UV_ISLANDS_MODE_ITEMS, update=change_uv_islands_mode)
 

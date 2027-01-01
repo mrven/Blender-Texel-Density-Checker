@@ -505,6 +505,16 @@ def get_island_color(index, hue_offset):
 	return red, green, blue, 1
 
 
+def get_target_td_status(value, target, tolerance_percent):
+	"""Return -1 below the target range, 0 inside it, and 1 above it."""
+	tolerance = target * tolerance_percent * 0.01
+	if value < target - tolerance:
+		return -1
+	if value > target + tolerance:
+		return 1
+	return 0
+
+
 def saturate(val):
 	return max(min(val, 1), 0)
 
