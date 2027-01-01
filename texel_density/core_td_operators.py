@@ -2,11 +2,11 @@ import bpy
 import bmesh
 import math
 from datetime import datetime
-from . import utils
 import numpy as np
 import ctypes
 from contextlib import contextmanager
 
+from . import compat
 from . import utils
 from .cpp_interface import TDCoreWrapper
 
@@ -36,7 +36,6 @@ class TexelDensityCheck(bpy.types.Operator):
 
 		try:
 			tdcore_lib = TDCoreWrapper() if utils.get_preferences().calculation_backend == 'CPP' else None
-			version = bpy.app.version
 
 			bpy.ops.object.mode_set(mode='OBJECT')
 
@@ -63,13 +62,9 @@ class TexelDensityCheck(bpy.types.Operator):
 					bm.clear()
 					bm.from_mesh(mesh_data)
 					bm.faces.ensure_lookup_table()
-					if version < (5, 0, 0):
-						uv_layer = bm.loops.layers.uv.active
-						selected_faces = np.array([f.index for f in bm.faces
-							if f.select and all(loop[uv_layer].select for loop in f.loops)], dtype=np.int32)
-					else:
-						selected_faces = np.array([f.index for f in bm.faces
-							if f.select and all(loop.uv_select_vert for loop in f.loops)], dtype=np.int32)
+					uv_layer = bm.loops.layers.uv.active
+					selected_faces = np.array([f.index for f in bm.faces
+						if f.select and compat.is_uv_face_selected(f, uv_layer)], dtype=np.int32)
 				else:
 					selected_faces = np.array([p.index for p in mesh_data.polygons if p.select], dtype=np.int32)
 
@@ -369,15 +364,12 @@ def _snapshot_uv_selection(mesh_data):
 		if not mesh_data.is_editmode:
 			bm.from_mesh(mesh_data)
 		bm.faces.ensure_lookup_table()
-		uv_layer = None if bpy.app.version >= (5, 0, 0) else bm.loops.layers.uv.active
+		uv_layer = bm.loops.layers.uv.active
 		selection = [None] * len(mesh_data.loops)
 
 		for face in bm.faces:
 			for loop, loop_index in zip(face.loops, mesh_data.polygons[face.index].loop_indices):
-				if bpy.app.version >= (5, 0, 0):
-					selection[loop_index] = (loop.uv_select_vert, loop.uv_select_edge)
-				else:
-					selection[loop_index] = (loop[uv_layer].select, loop[uv_layer].select_edge)
+				selection[loop_index] = compat.get_uv_loop_selection(loop, uv_layer)
 
 		return selection
 	finally:
@@ -388,17 +380,11 @@ def _restore_bmesh_uv_selection(bm, mesh_data, selection):
 	if selection is None:
 		return
 
-	uv_layer = None if bpy.app.version >= (5, 0, 0) else bm.loops.layers.uv.active
+	uv_layer = bm.loops.layers.uv.active
 
 	for face in bm.faces:
 		for loop, loop_index in zip(face.loops, mesh_data.polygons[face.index].loop_indices):
-			selected, selected_edge = selection[loop_index]
-			if bpy.app.version >= (5, 0, 0):
-				loop.uv_select_vert = selected
-				loop.uv_select_edge = selected_edge
-			else:
-				loop[uv_layer].select = selected
-				loop[uv_layer].select_edge = selected_edge
+			compat.set_uv_loop_selection(loop, uv_layer, selection[loop_index])
 
 
 def _restore_uv_selection(mesh_data, selection):

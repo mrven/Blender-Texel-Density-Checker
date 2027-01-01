@@ -4,6 +4,7 @@ from bpy.props import StringProperty
 from datetime import datetime
 import webbrowser
 
+from . import compat
 from . import utils
 from .cpp_interface import TDCoreWrapper
 
@@ -149,8 +150,6 @@ class SelectByTDOrUVSpace(bpy.types.Operator):
 		need_select_again_obj = context.selected_objects
 		start_selected_obj = (bpy.context.objects_in_mode if start_mode == 'EDIT' else bpy.context.selected_objects)
 
-		version = bpy.app.version
-
 		search_value = float(td.select_value)
 		select_threshold = float(td.select_threshold)
 
@@ -216,18 +215,10 @@ class SelectByTDOrUVSpace(bpy.types.Operator):
 				uv_layer = bm.loops.layers.uv.active
 
 				for face in bm.faces:
-					for loop in face.loops:
-						if version < (5, 0, 0):
-							loop[uv_layer].select = False
-						else:
-							loop.uv_select_vert = False
+					compat.set_uv_face_selected(face, uv_layer, False)
 
 				for face_id in searched_faces:
-					for loop in bm.faces[face_id].loops:
-						if version < (5, 0, 0):
-							loop[uv_layer].select = True
-						else:
-							loop.uv_select_vert = True
+					compat.set_uv_face_selected(bm.faces[face_id], uv_layer, True)
 
 				bm.to_mesh(obj.data)
 

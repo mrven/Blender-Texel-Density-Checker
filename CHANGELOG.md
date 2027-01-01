@@ -15,6 +15,7 @@
 * Half/Double presets now restore the previous density value even when calculation fails
 * Bake TD to VC now works when called from the UV Editor
 * Copy TD now supports multi-object Edit Mode and restores the calling context after errors
+* Centralized Blender API compatibility for UV selection, color attributes, shaders, and font rendering
 
 ## Texel Density Checker 2026.1.1
 

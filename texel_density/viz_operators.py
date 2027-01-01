@@ -2,7 +2,6 @@ import bpy
 import bmesh
 import math
 import blf
-import gpu
 import random
 import bpy_extras.mesh_utils
 import numpy as np
@@ -11,6 +10,7 @@ from gpu_extras.batch import batch_for_shader
 from bpy.props import StringProperty
 from datetime import datetime
 
+from . import compat
 from . import utils
 from . import props
 from .constants import *
@@ -20,7 +20,6 @@ from .core_td_operators import _snapshot_mesh_state, _restore_edit_mesh_state, _
 # Draw Reference Gradient Line for Color Visualizer
 def draw_callback_px(_, __):
 	td = bpy.context.scene.td
-	version = bpy.app.version
 
 	# Get Parameters
 	region = bpy.context.region
@@ -33,10 +32,7 @@ def draw_callback_px(_, __):
 	anchor_pos = bpy.context.preferences.addons[__package__].preferences.anchor_pos
 	font_id = 0
 
-	if version < (3, 6, 0):
-		blf.size(font_id, font_size, 72)
-	else:
-		blf.size(font_id, font_size)
+	compat.set_font_size(font_id, font_size)
 
 	blf.color(font_id, 1, 1, 1, 1)
 
@@ -140,29 +136,13 @@ def draw_callback_px(_, __):
 	# Set Shader Parameters and Draw
 	indices = ((0, 1, 2), (2, 1, 3))
 
-	if version < (3, 3, 0):
-		shader = gpu.types.GPUShader(VERTEX_SHADER_TEXT_3_0, FRAGMENT_SHADER_TEXT_3_0)
-		batch = batch_for_shader(shader, 'TRIS', {"position": vertices}, indices=indices)
-	else:
-		# Draw Gradient Line via Shader
-		vert_out = gpu.types.GPUStageInterfaceInfo("my_interface")
-		vert_out.smooth('VEC3', "pos")
-
-		shader_info = gpu.types.GPUShaderCreateInfo()
-		shader_info.push_constant('FLOAT', "pos_x_min")
-		shader_info.push_constant('FLOAT', "pos_x_max")
-		shader_info.vertex_in(0, 'VEC2', "position")
-		shader_info.vertex_out(vert_out)
-		shader_info.fragment_out(0, 'VEC4', "FragColor")
-
-		shader_info.vertex_source(VERTEX_SHADER_TEXT_3_3)
-		shader_info.fragment_source(FRAGMENT_SHADER_TEXT_3_3)
-
-		shader = gpu.shader.create_from_info(shader_info)
-		del vert_out
-		del shader_info
-
-		batch = batch_for_shader(shader, 'TRIS', {"position": vertices}, indices=indices)
+	shader = compat.create_gpu_shader(
+		VERTEX_SHADER_TEXT_3_0,
+		FRAGMENT_SHADER_TEXT_3_0,
+		VERTEX_SHADER_TEXT_3_3,
+		FRAGMENT_SHADER_TEXT_3_3,
+	)
+	batch = batch_for_shader(shader, 'TRIS', {"position": vertices}, indices=indices)
 
 	shader.bind()
 	shader.uniform_float("pos_x_min", pos_x_min)
@@ -456,7 +436,6 @@ class BakeTDToVC(bpy.types.Operator):
 	def execute(self, context):
 		start_time = datetime.now()
 		td = context.scene.td
-		version = bpy.app.version
 		start_active_obj = context.active_object
 
 		if start_active_obj is None:
@@ -552,15 +531,7 @@ class BakeTDToVC(bpy.types.Operator):
 					], dtype=np.int32)
 
 			# Add vertex color group for visualization over material
-			if TD_VC_NAME not in mesh_data.vertex_colors:
-				if version < (3, 3, 0):
-					bpy.ops.mesh.vertex_color_add()
-					mesh_data.vertex_colors.active.name = TD_VC_NAME
-				else:
-					bpy.ops.geometry.color_attribute_add(domain='CORNER', data_type='BYTE_COLOR')
-					mesh_data.attributes.active_color.name = TD_VC_NAME
-
-			mesh_data.vertex_colors[TD_VC_NAME].active = True
+			compat.ensure_corner_byte_color_attribute(mesh_data, TD_VC_NAME)
 
 			# Get UV islands
 			if td.bake_vc_mode == "UV_ISLANDS_TO_VC" and td.uv_islands_to_vc_mode in {'MATCH', 'OVERLAP'}:
@@ -712,7 +683,6 @@ class ClearTDFromVC(bpy.types.Operator):
 
 	def execute(self, context):
 		start_time = datetime.now()
-		version = bpy.app.version
 
 		start_active_obj = context.active_object
 
@@ -736,12 +706,7 @@ class ClearTDFromVC(bpy.types.Operator):
 				obj.select_set(True)
 
 				# Delete vertex color for baked TD or UV area
-				if TD_VC_NAME in obj.data.vertex_colors:
-					obj.data.vertex_colors[TD_VC_NAME].active = True
-					if version < (3, 3, 0):
-						bpy.ops.mesh.vertex_color_remove()
-					else:
-						bpy.ops.geometry.color_attribute_remove()
+				compat.remove_color_attribute(obj.data, TD_VC_NAME)
 
 		# Restore original selection and mode
 		bpy.ops.object.select_all(action='DESELECT')

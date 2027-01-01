@@ -21,6 +21,7 @@ from . import (
 	constants,
 	cpp_interface,
 	config_json,
+	compat,
 	utils,
 	core_td_operators,
 	add_td_operators,
@@ -37,6 +38,7 @@ if _needs_reload:
 	constants = importlib.reload(constants)
 	cpp_interface = importlib.reload(cpp_interface)
 	config_json = importlib.reload(config_json)
+	compat = importlib.reload(compat)
 	utils = importlib.reload(utils)
 	core_td_operators = importlib.reload(core_td_operators)
 	add_td_operators = importlib.reload(add_td_operators)
