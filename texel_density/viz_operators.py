@@ -579,7 +579,7 @@ class BakeTDToVC(bpy.types.Operator):
 			if td.bake_vc_mode in {'TD_FACES_TO_VC', 'TARGET_TD_FACES'}:
 				td_values = np.array(face_td_area_list, dtype=np.float32)[:, 0]
 				if td.bake_vc_mode == 'TARGET_TD_FACES':
-					colors = [_get_target_td_color(value, td.target_td, td.target_td_tolerance) for value in td_values]
+					colors = [_get_target_td_color(value, float(td.target_td), float(td.target_td_tolerance)) for value in td_values]
 				else:
 					colors = utils.value_to_color(td_values.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
 
@@ -641,7 +641,7 @@ class BakeTDToVC(bpy.types.Operator):
 				], dtype=np.float32)
 
 				if td.bake_vc_mode == 'TARGET_TD_ISLANDS':
-					colors = [_get_target_td_color(value, td.target_td, td.target_td_tolerance) for value in islands_td]
+					colors = [_get_target_td_color(value, float(td.target_td), float(td.target_td_tolerance)) for value in islands_td]
 				else:
 					colors = utils.value_to_color(islands_td.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
 

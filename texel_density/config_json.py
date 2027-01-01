@@ -39,6 +39,8 @@ def load_or_initialize_prefs():
 
             for k, v in data.items():
                 if k != "bl_idname" and hasattr(prefs, k):
+                    if k in {"default_target_td", "default_target_td_tolerance"}:
+                        v = str(v)
                     setattr(prefs, k, v)
         else:
             print(f"[TD Prefs] No preferences file found at {path}")

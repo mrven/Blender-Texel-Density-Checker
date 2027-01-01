@@ -6,7 +6,6 @@ from bpy.props import (
 	EnumProperty,
 	BoolProperty,
 	PointerProperty,
-	FloatProperty,
 )
 
 from . import viz_operators
@@ -278,6 +277,32 @@ def change_select_mode(_, context):
 		bpy.ops.object.texel_density_select_by_td_uv()
 
 
+def filter_target_td(_, context):
+	td = context.scene.td
+	target_td_filtered = str(td['target_td']).replace(',', '.')
+
+	try:
+		target_td = float(target_td_filtered)
+	except Exception:
+		target_td = 10.24
+
+	td['target_td'] = str(max(target_td, 0.001))
+	update_target_td(_, context)
+
+
+def filter_target_td_tolerance(_, context):
+	td = context.scene.td
+	tolerance_filtered = str(td['target_td_tolerance']).replace(',', '.')
+
+	try:
+		tolerance = float(tolerance_filtered)
+	except Exception:
+		tolerance = 10.0
+
+	td['target_td_tolerance'] = str(min(max(tolerance, 0.0), 100.0))
+	update_target_td(_, context)
+
+
 def update_target_td(_, context):
 	if not _automatic_recalc_enabled(context):
 		return
@@ -422,22 +447,17 @@ class TDAddonProps(bpy.types.PropertyGroup):
 		default="50",
 		update=filter_bake_vc_distortion_range)
 
-	target_td: FloatProperty(
-		name="Target TD",
-		description="Target texel density for visualization and selection",
-		default=10.24,
-		min=0.001,
-		precision=3,
-		update=update_target_td)
+	target_td: StringProperty(
+		name="",
+		description="Target texel density. Colors: blue below the allowed range, green inside it, red above it. Range boundaries are included",
+		default="10.24",
+		update=filter_target_td)
 
-	target_td_tolerance: FloatProperty(
-		name="Tolerance",
-		description="Allowed deviation from target texel density in percent",
-		default=10.0,
-		min=0.0,
-		max=100.0,
-		precision=2,
-		update=update_target_td)
+	target_td_tolerance: StringProperty(
+		name="",
+		description="Allowed deviation from target texel density in percent (0-100)",
+		default="10.0",
+		update=filter_target_td_tolerance)
 
 	uv_islands_to_vc_mode: EnumProperty(name="", items=TD_BAKE_UV_ISLANDS_MODE_ITEMS, update=change_uv_islands_mode)
 

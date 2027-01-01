@@ -3,8 +3,7 @@ import sys
 from bpy.props import (
 	StringProperty,
 	EnumProperty,
-	BoolProperty,
-	FloatProperty
+	BoolProperty
 )
 
 from . import ui
@@ -156,15 +155,9 @@ class TDAddonPreferences(bpy.types.AddonPreferences):
 
 	default_density_set: StringProperty(name="", default="1.28", update=update_save_config)
 
-	default_target_td: FloatProperty(name="Target TD", default=10.24, min=0.001, precision=3, update=update_save_config)
+	default_target_td: StringProperty(name="Target TD", default="10.24", update=update_save_config)
 
-	default_target_td_tolerance: FloatProperty(
-		name="Tolerance",
-		default=10.0,
-		min=0.0,
-		max=100.0,
-		precision=2,
-		update=update_save_config)
+	default_target_td_tolerance: StringProperty(name="Tolerance", default="10.0", update=update_save_config)
 
 	default_set_method: EnumProperty(name="", items=TD_SET_METHOD_ITEMS, update=update_save_config)
 

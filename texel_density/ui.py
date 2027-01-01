@@ -192,6 +192,12 @@ def panel_draw(layout, context):
 				row.label(text="Tolerance:")
 				row.prop(td, "target_td_tolerance")
 				row.label(text=" %")
+				row = box.row()
+				row.label(text="Blue: Below | Green: In Range | Red: Above")
+
+			if td.bake_vc_mode == "UV_BOUNDS_TO_VC":
+				row = box.row()
+				row.label(text="Blue: In Bounds | Red: Out of Bounds")
 
 			if td.bake_vc_mode in {"TD_FACES_TO_VC", "TD_ISLANDS_TO_VC"}:
 				row = box.row()

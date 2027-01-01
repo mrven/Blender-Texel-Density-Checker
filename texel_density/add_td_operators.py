@@ -92,7 +92,7 @@ class CalculatedToSelect(bpy.types.Operator):
 
 		# Copying UV area or TD depends on current select mode
 		if td.select_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
-			td.target_td = float(td.density)
+			td.target_td = td.density
 		else:
 			td['select_value'] = td.uv_space if td.select_mode == "ISLANDS_BY_SPACE" else td.density
 
@@ -166,7 +166,7 @@ class SelectByTDOrUVSpace(bpy.types.Operator):
 
 		def is_in_threshold(value):
 			if td.select_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
-				return utils.get_target_td_status(value, td.target_td, td.target_td_tolerance) != 0
+				return utils.get_target_td_status(value, float(td.target_td), float(td.target_td_tolerance)) != 0
 			if td.select_type == "EQUAL":
 				return (search_value - select_threshold) <= value <= (search_value + select_threshold)
 			elif td.select_type == "LESS":
