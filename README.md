@@ -24,19 +24,22 @@ If you want to support me you can buy this addon:
 * ***[Superhive](https://superhivemarket.com/products/texel-density-checker)***
 * ***[Gumroad](https://mrven.gumroad.com/l/CEIOR)***
 
-## New in Texel Density Checker 2026.1
-
-### Fix
-
-* 2D cursor position changing after setting texel density when Pixel Coordinates are enabled.
-* Startup errors caused by running context-dependent operators without an active UI area.
+## New in Texel Density Checker 2027.1
 
 ### New
 
-* Added presets for small texture sizes (PR from @whodgson)
-* Custom checker image assignment
+* Cross-object UV island coloring with "By Match" and "By Overlap" modes (#21)
+* Target TD visualization with a percentage tolerance, including selection of faces and islands outside the target range
+* UV Bounds visualization: blue for faces inside the base 0-1 UV tile and red for faces outside it
 
-[See full CHANGELOG](CHANGELOG.md#texel-density-checker-20251)
+### Changed
+
+* Default texture size is now 1024 px
+* Improved UV island colors: brighter values and more distinct hues
+* Improved preservation of the calling context, selection, hidden geometry, active object, and mode in operators
+* Centralized compatibility with Blender API changes
+
+[See full CHANGELOG](CHANGELOG.md#texel-density-checker-20271)
 
 ## Documentation
 
