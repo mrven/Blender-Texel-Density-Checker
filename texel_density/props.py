@@ -277,6 +277,43 @@ def change_select_mode(_, context):
 		bpy.ops.object.texel_density_select_by_td_uv()
 
 
+def filter_target_td(_, context):
+	td = context.scene.td
+	target_td_filtered = str(td['target_td']).replace(',', '.')
+
+	try:
+		target_td = float(target_td_filtered)
+	except Exception:
+		target_td = 10.24
+
+	td['target_td'] = str(max(target_td, 0.001))
+	update_target_td(_, context)
+
+
+def filter_target_td_tolerance(_, context):
+	td = context.scene.td
+	tolerance_filtered = str(td['target_td_tolerance']).replace(',', '.')
+
+	try:
+		tolerance = float(tolerance_filtered)
+	except Exception:
+		tolerance = 10.0
+
+	td['target_td_tolerance'] = str(min(max(tolerance, 0.0), 100.0))
+	update_target_td(_, context)
+
+
+def update_target_td(_, context):
+	if not _automatic_recalc_enabled(context):
+		return
+
+	td = context.scene.td
+	if context.object is not None and context.object.mode == 'EDIT' and td.select_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
+		bpy.ops.object.texel_density_select_by_td_uv()
+	if context.area.type == 'VIEW_3D' and td.bake_vc_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
+		bpy.ops.object.texel_density_vc_bake()
+
+
 def change_uv_islands_mode(_, context):
 	if _automatic_recalc_enabled(context):
 		bpy.ops.object.texel_density_vc_bake()
@@ -316,7 +353,7 @@ class TDAddonProps(bpy.types.PropertyGroup):
 		default="1.28",
 		update=filter_density_set)
 
-	texture_size: EnumProperty(name="", items=TD_TEXTURE_SIZE_ITEMS, update=change_texture_size)
+	texture_size: EnumProperty(name="", items=TD_TEXTURE_SIZE_ITEMS, default='1024', update=change_texture_size)
 
 	selected_faces: BoolProperty(
 		name="Selected Faces",
@@ -409,6 +446,18 @@ class TDAddonProps(bpy.types.PropertyGroup):
 		description="Range",
 		default="50",
 		update=filter_bake_vc_distortion_range)
+
+	target_td: StringProperty(
+		name="",
+		description="Target texel density. Colors: blue below the allowed range, green inside it, red above it. Range boundaries are included",
+		default="10.24",
+		update=filter_target_td)
+
+	target_td_tolerance: StringProperty(
+		name="",
+		description="Allowed deviation from target texel density in percent (0-100)",
+		default="10.0",
+		update=filter_target_td_tolerance)
 
 	uv_islands_to_vc_mode: EnumProperty(name="", items=TD_BAKE_UV_ISLANDS_MODE_ITEMS, update=change_uv_islands_mode)
 

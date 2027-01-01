@@ -34,7 +34,9 @@ Default settings for Texel Density Checker, which will be applied to all new sce
 
 ### Default Values
 
-Values for default settings.
+Values for default settings. The default texture size is 1024 px.
+
+When a Target TD mode is selected for Bake VC or Select, additional **Target TD** and **Tolerance** defaults are available. Target TD defaults to 10.24 and Tolerance to 10%.
 
 ### Copy Default Settings To Current Session
 
@@ -42,7 +44,7 @@ Copy default settings to current Blender session.
 
 ## Texel Density Gradient Position
 
-Coordinates of Viewport for [Gradient](bake_td.md#show-gradient-except-uv-islands-mode).
+Coordinates of Viewport for [Gradient](bake_td.md#show-gradient-continuous-modes-only).
 
 ![Prefs 3](./images/ui/prefs_gradient_position.png)
 

@@ -14,8 +14,8 @@ Texel Density Checker simple for use. You need select your mesh (or faces) and t
 
 ## ***Download latest version:***
 
-* ***[(2026.1.1) Blender 4.2+ (from Blender Extensions (Python Only version))](https://extensions.blender.org/add-ons/texel-density-checker/)***
-* ***[(2026.1.1) Blender 3.0++ (even 5.0+)](https://github.com/mrven/Blender-Texel-Density-Checker/raw/master/release/texel_density_2026_1_1.zip)***
+* ***[(2027.1) Blender 4.2+ (from Blender Extensions (Python Only version))](https://extensions.blender.org/add-ons/texel-density-checker/)***
+* ***[(2027.1) Blender 3.0++ (even 5.0+)](https://github.com/mrven/Blender-Texel-Density-Checker/raw/master/release/texel_density_2027_1.zip)***
 * ***[(3.3.1) Blender 2.91+](https://github.com/mrven/Blender-Texel-Density-Checker/raw/master/release/Texel_Density_3_3_1_291.zip)***
 * ***[(3.2.1) Blender 2.83-2.90](https://github.com/mrven/Blender-Texel-Density-Checker/raw/master/release/Texel_Density_3_2_1_283.zip)***
 * ***[(1.0.9) Blender 2.79](https://github.com/mrven/Blender-Texel-Density-Checker/raw/master/release/Texel_Density_1_0_9_279.zip)***
@@ -24,19 +24,22 @@ If you want to support me you can buy this addon:
 * ***[Superhive](https://superhivemarket.com/products/texel-density-checker)***
 * ***[Gumroad](https://mrven.gumroad.com/l/CEIOR)***
 
-## New in Texel Density Checker 2026.1
-
-### Fix
-
-* 2D cursor position changing after setting texel density when Pixel Coordinates are enabled.
-* Startup errors caused by running context-dependent operators without an active UI area.
+## New in Texel Density Checker 2027.1
 
 ### New
 
-* Added presets for small texture sizes (PR from @whodgson)
-* Custom checker image assignment
+* Cross-object UV island coloring with "By Match" and "By Overlap" modes (#21)
+* Target TD visualization with a percentage tolerance, including selection of faces and islands outside the target range
+* UV Bounds visualization: blue for faces inside the base 0-1 UV tile and red for faces outside it
 
-[See full CHANGELOG](CHANGELOG.md#texel-density-checker-20251)
+### Changed
+
+* Default texture size is now 1024 px
+* Improved UV island colors: brighter values and more distinct hues
+* Improved preservation of the calling context, selection, hidden geometry, active object, and mode in operators
+* Centralized compatibility with Blender API changes
+
+[See full CHANGELOG](CHANGELOG.md#texel-density-checker-20271)
 
 ## Documentation
 

@@ -1,9 +1,7 @@
 import bpy
 import bmesh
 import math
-import colorsys
 import blf
-import gpu
 import random
 import bpy_extras.mesh_utils
 import numpy as np
@@ -12,15 +10,36 @@ from gpu_extras.batch import batch_for_shader
 from bpy.props import StringProperty
 from datetime import datetime
 
+from . import compat
 from . import utils
 from . import props
 from .constants import *
 from .cpp_interface import TDCoreWrapper
+from .core_td_operators import _snapshot_mesh_state, _restore_edit_mesh_state, _restore_mesh_state
+
+
+def _get_target_td_color(value, target, tolerance):
+	status = utils.get_target_td_status(value, target, tolerance)
+	if status < 0:
+		return TD_TARGET_BELOW_COLOR
+	if status > 0:
+		return TD_TARGET_ABOVE_COLOR
+	return TD_TARGET_IN_RANGE_COLOR
+
+
+def _get_uv_bounds_color(face, uv_layer):
+	"""Return blue for faces inside the 0-1 UV tile and red for faces outside it."""
+	inside = all(
+		-UV_BOUNDS_EPSILON <= loop[uv_layer].uv.x <= 1.0 + UV_BOUNDS_EPSILON
+		and -UV_BOUNDS_EPSILON <= loop[uv_layer].uv.y <= 1.0 + UV_BOUNDS_EPSILON
+		for loop in face.loops
+	)
+	return UV_BOUNDS_INSIDE_COLOR if inside else UV_BOUNDS_OUTSIDE_COLOR
+
 
 # Draw Reference Gradient Line for Color Visualizer
 def draw_callback_px(_, __):
 	td = bpy.context.scene.td
-	version = bpy.app.version
 
 	# Get Parameters
 	region = bpy.context.region
@@ -33,10 +52,7 @@ def draw_callback_px(_, __):
 	anchor_pos = bpy.context.preferences.addons[__package__].preferences.anchor_pos
 	font_id = 0
 
-	if version < (3, 6, 0):
-		blf.size(font_id, font_size, 72)
-	else:
-		blf.size(font_id, font_size)
+	compat.set_font_size(font_id, font_size)
 
 	blf.color(font_id, 1, 1, 1, 1)
 
@@ -140,29 +156,13 @@ def draw_callback_px(_, __):
 	# Set Shader Parameters and Draw
 	indices = ((0, 1, 2), (2, 1, 3))
 
-	if version < (3, 3, 0):
-		shader = gpu.types.GPUShader(VERTEX_SHADER_TEXT_3_0, FRAGMENT_SHADER_TEXT_3_0)
-		batch = batch_for_shader(shader, 'TRIS', {"position": vertices}, indices=indices)
-	else:
-		# Draw Gradient Line via Shader
-		vert_out = gpu.types.GPUStageInterfaceInfo("my_interface")
-		vert_out.smooth('VEC3', "pos")
-
-		shader_info = gpu.types.GPUShaderCreateInfo()
-		shader_info.push_constant('FLOAT', "pos_x_min")
-		shader_info.push_constant('FLOAT', "pos_x_max")
-		shader_info.vertex_in(0, 'VEC2', "position")
-		shader_info.vertex_out(vert_out)
-		shader_info.fragment_out(0, 'VEC4', "FragColor")
-
-		shader_info.vertex_source(VERTEX_SHADER_TEXT_3_3)
-		shader_info.fragment_source(FRAGMENT_SHADER_TEXT_3_3)
-
-		shader = gpu.shader.create_from_info(shader_info)
-		del vert_out
-		del shader_info
-
-		batch = batch_for_shader(shader, 'TRIS', {"position": vertices}, indices=indices)
+	shader = compat.create_gpu_shader(
+		VERTEX_SHADER_TEXT_3_0,
+		FRAGMENT_SHADER_TEXT_3_0,
+		VERTEX_SHADER_TEXT_3_3,
+		FRAGMENT_SHADER_TEXT_3_3,
+	)
+	batch = batch_for_shader(shader, 'TRIS', {"position": vertices}, indices=indices)
 
 	shader.bind()
 	shader.uniform_float("pos_x_min", pos_x_min)
@@ -186,13 +186,18 @@ class CheckerAssign(bpy.types.Operator):
 		if start_active_obj is None:
 			return {"CANCELLED"}
 
-		start_mode = context.object.mode
+		start_mode = start_active_obj.mode
 
-		if len(bpy.context.selected_objects) == 0:
+		if len(context.selected_objects) == 0:
 			start_active_obj.select_set(True)
 
-		need_select_again_obj = context.selected_objects
-		start_selected_obj = context.objects_in_mode if start_mode == 'EDIT' else context.selected_objects
+		need_select_again_obj = list(context.selected_objects)
+		start_selected_obj = list(context.objects_in_mode if start_mode == 'EDIT' else context.selected_objects)
+		mesh_states = {
+			obj: _snapshot_mesh_state(obj.data)
+			for obj in start_selected_obj
+			if obj.type == 'MESH'
+		}
 
 		# Get texture size from panel
 		checker_resolution_x, checker_resolution_y = utils.get_texture_resolution()
@@ -266,59 +271,68 @@ class CheckerAssign(bpy.types.Operator):
 		if tex_node:
 			tex_node.image = checker_texture
 
-		bpy.ops.object.mode_set(mode='OBJECT')
-
 		bm = bmesh.new()
 
-		if td.checker_method == 'STORE':
-			for obj in start_selected_obj:
-				if obj.type != 'MESH' or obj.td_settings:
-					continue
-				bm.clear()
-				bm.from_mesh(obj.data)
-				bm.faces.ensure_lookup_table()
-				for face in bm.faces:
-					obj.td_settings.add().mat_index = face.material_index
+		try:
+			bpy.ops.object.mode_set(mode='OBJECT')
 
-		bm.free()
+			if td.checker_method == 'STORE':
+				for obj in start_selected_obj:
+					if obj.type != 'MESH' or obj.td_settings:
+						continue
+					bm.clear()
+					bm.from_mesh(obj.data)
+					bm.faces.ensure_lookup_table()
+					for face in bm.faces:
+						obj.td_settings.add().mat_index = face.material_index
 
-		# Remove all materials if REPLACE method
-		if td.checker_method == 'REPLACE':
-			for obj in start_selected_obj:
-				if obj.type == 'MESH':
-					obj.data.materials.clear()
+			# Remove all materials if REPLACE method
+			if td.checker_method == 'REPLACE':
+				for obj in start_selected_obj:
+					if obj.type == 'MESH':
+						obj.data.materials.clear()
+						obj.data.materials.append(td_checker_material)
+
+			# For STORE method, only assign if not already assigned
+			if td.checker_method == 'STORE':
+				for obj in start_selected_obj:
+					if obj.type != 'MESH':
+						continue
+
+					if any(mat and mat.is_td_material for mat in obj.data.materials):
+						continue
+
+					bpy.ops.object.select_all(action='DESELECT')
+					context.view_layer.objects.active = obj
+					obj.select_set(True)
+
 					obj.data.materials.append(td_checker_material)
+					mat_index = len(obj.data.materials) - 1
+					bpy.ops.object.mode_set(mode='EDIT')
+					try:
+						bpy.ops.mesh.reveal()
+						bpy.ops.mesh.select_all(action='SELECT')
+						obj.active_material_index = mat_index
+						bpy.ops.object.material_slot_assign()
+					finally:
+						if obj.data.is_editmode:
+							_restore_edit_mesh_state(obj.data, mesh_states[obj])
+						if context.object is not None and context.object.mode != 'OBJECT':
+							bpy.ops.object.mode_set(mode='OBJECT')
+						_restore_mesh_state(obj.data, mesh_states[obj])
+		finally:
+			bm.free()
 
-		# For STORE method, only assign if not already assigned
-		if td.checker_method == 'STORE':
-			for obj in start_selected_obj:
-				if obj.type != 'MESH':
-					continue
-
-				if any(mat and mat.is_td_material for mat in obj.data.materials):
-					continue
-
-				bpy.ops.object.select_all(action='DESELECT')
-				bpy.context.view_layer.objects.active = obj
+			# Restore original selection and mode even if material assignment fails
+			if context.object is not None and context.object.mode != 'OBJECT':
+				bpy.ops.object.mode_set(mode='OBJECT')
+			bpy.ops.object.select_all(action='DESELECT')
+			for obj in need_select_again_obj:
 				obj.select_set(True)
 
-				obj.data.materials.append(td_checker_material)
-				mat_index = len(obj.data.materials) - 1
-				bpy.ops.object.mode_set(mode='EDIT')
-				bpy.ops.mesh.reveal()
-				bpy.ops.mesh.select_all(action='SELECT')
-				obj.active_material_index = mat_index
-				bpy.ops.object.material_slot_assign()
-				bpy.ops.object.mode_set(mode='OBJECT')
-
-		# Restore original selection and mode
-		bpy.ops.object.select_all(action='DESELECT')
-		for obj in need_select_again_obj:
-			obj.select_set(True)
-
-		context.view_layer.objects.active = start_active_obj
-		if start_mode == 'EDIT':
-			bpy.ops.object.mode_set(mode='EDIT')
+			context.view_layer.objects.active = start_active_obj
+			if start_mode != 'OBJECT':
+				bpy.ops.object.mode_set(mode=start_mode)
 
 		utils.print_execution_time("Assign of Checker Material", start_time)
 		return {'FINISHED'}
@@ -442,7 +456,6 @@ class BakeTDToVC(bpy.types.Operator):
 	def execute(self, context):
 		start_time = datetime.now()
 		td = context.scene.td
-		version = bpy.app.version
 		start_active_obj = context.active_object
 
 		if start_active_obj is None:
@@ -497,6 +510,26 @@ class BakeTDToVC(bpy.types.Operator):
 				bake_vc_min_td = min_td
 				bake_vc_max_td = max_td
 
+		islands_by_object = {}
+		group_by_island = {}
+		if td.bake_vc_mode == "UV_ISLANDS_TO_VC" and td.uv_islands_to_vc_mode in {'MATCH', 'OVERLAP'}:
+			objects_islands = []
+			for obj in start_selected_obj:
+				if obj.type != 'MESH' or len(obj.data.uv_layers) == 0 or len(obj.data.polygons) == 0:
+					continue
+
+				islands_list = bpy_extras.mesh_utils.mesh_linked_uv_islands(obj.data)
+				islands_by_object[obj.name] = islands_list
+				objects_islands.append((obj.name, obj.data, islands_list))
+
+			group_by_island = utils.get_uv_island_overlap_groups(
+				objects_islands,
+				match_only=td.uv_islands_to_vc_mode == 'MATCH',
+			)
+
+		island_group_colors = {}
+		color_hue_offset = random.random()
+		color_index = 0
 		bm = bmesh.new()
 
 		for obj in start_selected_obj:
@@ -518,21 +551,13 @@ class BakeTDToVC(bpy.types.Operator):
 					], dtype=np.int32)
 
 			# Add vertex color group for visualization over material
-			if TD_VC_NAME not in mesh_data.vertex_colors:
-				if version < (3, 3, 0):
-					bpy.ops.mesh.vertex_color_add()
-					mesh_data.vertex_colors.active.name = TD_VC_NAME
-				else:
-					bpy.ops.geometry.color_attribute_add(domain='CORNER', data_type='BYTE_COLOR')
-					mesh_data.attributes.active_color.name = TD_VC_NAME
-
-			mesh_data.vertex_colors[TD_VC_NAME].active = True
+			compat.ensure_corner_byte_color_attribute(mesh_data, TD_VC_NAME)
 
 			# Get UV islands
-			if td.bake_vc_mode == "UV_ISLANDS_TO_VC" and td.uv_islands_to_vc_mode == "OVERLAP":
-				# Overlapping islands like one island
-				islands_list = bpy_extras.mesh_utils.mesh_linked_uv_islands(mesh_data)
-			elif td.bake_vc_mode in {'UV_ISLANDS_TO_VC', 'UV_SPACE_TO_VC', 'TD_ISLANDS_TO_VC'}:
+			if td.bake_vc_mode == "UV_ISLANDS_TO_VC" and td.uv_islands_to_vc_mode in {'MATCH', 'OVERLAP'}:
+				# Related islands from all selected objects share one color
+				islands_list = islands_by_object[obj.name]
+			elif td.bake_vc_mode in {'UV_ISLANDS_TO_VC', 'UV_SPACE_TO_VC', 'TD_ISLANDS_TO_VC', 'TARGET_TD_ISLANDS'}:
 				# Overlapping islands like separated islands
 				islands_list = utils.get_uv_islands()
 			else:
@@ -551,22 +576,36 @@ class BakeTDToVC(bpy.types.Operator):
 			color_layer = bm.loops.layers.color.get(TD_VC_NAME)
 
 			# Calculate and assign color from TD to VC for each polygon
-			if td.bake_vc_mode == "TD_FACES_TO_VC":
+			if td.bake_vc_mode in {'TD_FACES_TO_VC', 'TARGET_TD_FACES'}:
 				td_values = np.array(face_td_area_list, dtype=np.float32)[:, 0]
-				colors = utils.value_to_color(td_values.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
+				if td.bake_vc_mode == 'TARGET_TD_FACES':
+					colors = [_get_target_td_color(value, float(td.target_td), float(td.target_td_tolerance)) for value in td_values]
+				else:
+					colors = utils.value_to_color(td_values.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
 
 				for face, color in zip(bm.faces, colors):
 					for loop in face.loops:
 						loop[color_layer] = color
 
+			# Highlight faces outside the base 0-1 UV tile
+			elif td.bake_vc_mode == 'UV_BOUNDS_TO_VC':
+				uv_layer = bm.loops.layers.uv.active
+				for face in bm.faces:
+					color = _get_uv_bounds_color(face, uv_layer)
+					for loop in face.loops:
+						loop[color_layer] = color
+
 			# Assign random color for each island
 			elif td.bake_vc_mode == "UV_ISLANDS_TO_VC":
-				for uv_island in islands_list:
-					hue = random.randint(0, 9) / 10
-					saturation = random.randint(7, 9) / 10
-					value = random.randint(2, 9) / 10
-					r, g, b = colorsys.hsv_to_rgb(hue, saturation, value)
-					color = (r, g, b, 1)
+				for island_index, uv_island in enumerate(islands_list):
+					group_id = group_by_island.get((obj.name, island_index))
+					if group_id is not None and group_id in island_group_colors:
+						color = island_group_colors[group_id]
+					else:
+						color = utils.get_island_color(color_index, color_hue_offset)
+						color_index += 1
+						if group_id is not None:
+							island_group_colors[group_id] = color
 
 					for face_id in uv_island:
 						for loop in bm.faces[face_id].loops:
@@ -591,7 +630,7 @@ class BakeTDToVC(bpy.types.Operator):
 							loop[color_layer] = color
 
 			# Calculate and assign color from TD to VC for each island (average TD between polygons of island)
-			elif td.bake_vc_mode == "TD_ISLANDS_TO_VC":
+			elif td.bake_vc_mode in {'TD_ISLANDS_TO_VC', 'TARGET_TD_ISLANDS'}:
 				td_area_array = np.asarray(face_td_area_list, dtype=np.float32)
 				td_vals = td_area_array[:, 0]
 				uv_areas = td_area_array[:, 1]
@@ -601,7 +640,10 @@ class BakeTDToVC(bpy.types.Operator):
 					for island in islands_list
 				], dtype=np.float32)
 
-				colors = utils.value_to_color(islands_td.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
+				if td.bake_vc_mode == 'TARGET_TD_ISLANDS':
+					colors = [_get_target_td_color(value, float(td.target_td), float(td.target_td_tolerance)) for value in islands_td]
+				else:
+					colors = utils.value_to_color(islands_td.tolist(), bake_vc_min_td, bake_vc_max_td, tdcore_lib)
 
 				for color, uv_island in zip(colors, islands_list):
 					for face_id in uv_island:
@@ -655,8 +697,10 @@ class BakeTDToVC(bpy.types.Operator):
 		if start_mode == 'EDIT':
 			bpy.ops.object.mode_set(mode='EDIT')
 
-		# Activate VC shading in viewport and show gradient line
-		context.space_data.shading.color_type = 'VERTEX'
+		# Activate VC shading when called from a 3D View
+		shading = getattr(context.space_data, 'shading', None)
+		if shading is not None:
+			shading.color_type = 'VERTEX'
 		if td.bake_vc_mode in {'TD_FACES_TO_VC', 'TD_ISLANDS_TO_VC', 'UV_SPACE_TO_VC', 'DISTORTION'}:
 			props.show_gradient(self, context)
 
@@ -673,7 +717,6 @@ class ClearTDFromVC(bpy.types.Operator):
 
 	def execute(self, context):
 		start_time = datetime.now()
-		version = bpy.app.version
 
 		start_active_obj = context.active_object
 
@@ -697,12 +740,7 @@ class ClearTDFromVC(bpy.types.Operator):
 				obj.select_set(True)
 
 				# Delete vertex color for baked TD or UV area
-				if TD_VC_NAME in obj.data.vertex_colors:
-					obj.data.vertex_colors[TD_VC_NAME].active = True
-					if version < (3, 3, 0):
-						bpy.ops.mesh.vertex_color_remove()
-					else:
-						bpy.ops.geometry.color_attribute_remove()
+				compat.remove_color_attribute(obj.data, TD_VC_NAME)
 
 		# Restore original selection and mode
 		bpy.ops.object.select_all(action='DESELECT')

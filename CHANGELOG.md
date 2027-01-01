@@ -1,5 +1,25 @@
 # Texel Density Checker Changelog
 
+## Texel Density Checker 2027.1
+
+### New
+
+* Added cross-object UV island coloring with "By Match" and "By Overlap" modes (#21)
+* Added Target TD visualization with a percentage tolerance for faces and islands, including selection of values outside the target range
+* Added UV Bounds visualization: blue for faces inside the base 0-1 UV tile and red for faces outside it
+
+### Changed
+
+* Changed the default texture size to 1024 px
+* Improved UV island colors: brighter values and more distinct hues
+* Set TD now preserves the calling editor and restores UV editor settings, selection, hidden geometry, active object, and mode, including after errors
+* Calculate TD now restores the original active object, selection, and mode after backend errors and always releases temporary BMesh data
+* Assign Checker now preserves face selection and hidden geometry after assigning materials
+* Half/Double presets now restore the previous density value even when calculation fails
+* Bake TD to VC now works when called from the UV Editor
+* Copy TD now supports multi-object Edit Mode and restores the calling context after errors
+* Centralized Blender API compatibility for UV selection, color attributes, shaders, and font rendering
+
 ## Texel Density Checker 2026.1.1
 
 ### Fix

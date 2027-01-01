@@ -4,6 +4,7 @@ from bpy.props import StringProperty
 from datetime import datetime
 import webbrowser
 
+from . import compat
 from . import utils
 from .cpp_interface import TDCoreWrapper
 
@@ -19,32 +20,44 @@ class TexelDensityCopy(bpy.types.Operator):
 		td = context.scene.td
 		start_active_obj = context.active_object
 
-		if len(bpy.context.selected_objects) < 2:
+		if len(context.selected_objects) < 2:
 			self.report({'INFO'}, "Select at least 2 meshes")
 			return {"FINISHED"}
 
-		start_selected_obj = context.selected_objects
+		if start_active_obj is None:
+			return {"CANCELLED"}
 
-		# Calculate TD for active object only and copy value to "Set TD Value" field
-		bpy.ops.object.select_all(action='DESELECT')
-		start_active_obj.select_set(True)
-		bpy.context.view_layer.objects.active = start_active_obj
-		bpy.ops.object.texel_density_check()
-		td.density_set = td.density
+		start_mode = start_active_obj.mode
+		start_selected_obj = list(context.objects_in_mode if start_mode == 'EDIT' else context.selected_objects)
 
-		# Set calculated TD for all other selected objects
-		for obj in start_selected_obj:
-			if (obj.type == 'MESH' and len(obj.data.uv_layers) > 0
-				and len(obj.data.polygons) > 0) and not obj == start_active_obj:
-				bpy.ops.object.select_all(action='DESELECT')
+		try:
+			bpy.ops.object.mode_set(mode='OBJECT')
+
+			# Calculate TD for active object only and copy value to "Set TD Value" field
+			bpy.ops.object.select_all(action='DESELECT')
+			start_active_obj.select_set(True)
+			context.view_layer.objects.active = start_active_obj
+			bpy.ops.object.texel_density_check()
+			td.density_set = td.density
+
+			# Set calculated TD for all other selected objects
+			for obj in start_selected_obj:
+				if (obj.type == 'MESH' and len(obj.data.uv_layers) > 0
+					and len(obj.data.polygons) > 0) and not obj == start_active_obj:
+					bpy.ops.object.select_all(action='DESELECT')
+					obj.select_set(True)
+					context.view_layer.objects.active = obj
+					bpy.ops.object.texel_density_set()
+		finally:
+			# Restore the original objects and mode even if a nested operator fails
+			if context.object is not None and context.object.mode != 'OBJECT':
+				bpy.ops.object.mode_set(mode='OBJECT')
+			bpy.ops.object.select_all(action='DESELECT')
+			for obj in start_selected_obj:
 				obj.select_set(True)
-				bpy.context.view_layer.objects.active = obj
-				bpy.ops.object.texel_density_set()
-
-		# Select Objects Again
-		for obj in start_selected_obj:
-			obj.select_set(True)
-		bpy.context.view_layer.objects.active = start_active_obj
+			context.view_layer.objects.active = start_active_obj
+			if start_mode != 'OBJECT':
+				bpy.ops.object.mode_set(mode=start_mode)
 
 		utils.print_execution_time("Copy TD", start_time)
 		return {'FINISHED'}
@@ -78,7 +91,10 @@ class CalculatedToSelect(bpy.types.Operator):
 		td = context.scene.td
 
 		# Copying UV area or TD depends on current select mode
-		td['select_value'] = td.uv_space if td.select_mode == "ISLANDS_BY_SPACE" else td.density
+		if td.select_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
+			td.target_td = td.density
+		else:
+			td['select_value'] = td.uv_space if td.select_mode == "ISLANDS_BY_SPACE" else td.density
 
 		utils.print_execution_time("Calculated TD to Select", start_time)
 		return {'FINISHED'}
@@ -103,9 +119,11 @@ class PresetSet(bpy.types.Operator):
 			# Store value from panel, set preset value and call Set TD
 			saved_td_value = td.density_set
 			td.density_set = self.td_value
-			bpy.ops.object.texel_density_set()
-			# Restore saved value
-			td.density_set = saved_td_value
+			try:
+				bpy.ops.object.texel_density_set()
+			finally:
+				# Restore saved value even if Set TD fails
+				td.density_set = saved_td_value
 		else:
 			td.density_set = self.td_value
 			bpy.ops.object.texel_density_set()
@@ -135,8 +153,6 @@ class SelectByTDOrUVSpace(bpy.types.Operator):
 		need_select_again_obj = context.selected_objects
 		start_selected_obj = (bpy.context.objects_in_mode if start_mode == 'EDIT' else bpy.context.selected_objects)
 
-		version = bpy.app.version
-
 		search_value = float(td.select_value)
 		select_threshold = float(td.select_threshold)
 
@@ -149,6 +165,8 @@ class SelectByTDOrUVSpace(bpy.types.Operator):
 		tdcore_lib = TDCoreWrapper() if utils.get_preferences().calculation_backend == 'CPP' else None
 
 		def is_in_threshold(value):
+			if td.select_mode in {'TARGET_TD_FACES', 'TARGET_TD_ISLANDS'}:
+				return utils.get_target_td_status(value, float(td.target_td), float(td.target_td_tolerance)) != 0
 			if td.select_type == "EQUAL":
 				return (search_value - select_threshold) <= value <= (search_value + select_threshold)
 			elif td.select_type == "LESS":
@@ -174,15 +192,15 @@ class SelectByTDOrUVSpace(bpy.types.Operator):
 			islands_list = utils.get_uv_islands()
 			face_td_area_list = utils.calculate_td_area_to_list(tdcore_lib)
 
-			if td.select_mode == "FACES_BY_TD":
+			if td.select_mode in {"FACES_BY_TD", "TARGET_TD_FACES"}:
 				for face_id in range(face_count):
 					val = face_td_area_list[face_id][0]
 					if is_in_threshold(val):
 						searched_faces.append(face_id)
 
-			elif td.select_mode in {"ISLANDS_BY_TD", "ISLANDS_BY_SPACE"}:
+			elif td.select_mode in {"ISLANDS_BY_TD", "ISLANDS_BY_SPACE", "TARGET_TD_ISLANDS"}:
 				for uv_island in islands_list:
-					if td.select_mode == "ISLANDS_BY_TD":
+					if td.select_mode in {"ISLANDS_BY_TD", "TARGET_TD_ISLANDS"}:
 						island_area = sum(face_td_area_list[face_id][1] for face_id in uv_island) or 1e-6
 						island_td = sum(
 							face_td_area_list[face_id][0] * face_td_area_list[face_id][1] for face_id in uv_island) / island_area
@@ -202,18 +220,10 @@ class SelectByTDOrUVSpace(bpy.types.Operator):
 				uv_layer = bm.loops.layers.uv.active
 
 				for face in bm.faces:
-					for loop in face.loops:
-						if version < (5, 0, 0):
-							loop[uv_layer].select = False
-						else:
-							loop.uv_select_vert = False
+					compat.set_uv_face_selected(face, uv_layer, False)
 
 				for face_id in searched_faces:
-					for loop in bm.faces[face_id].loops:
-						if version < (5, 0, 0):
-							loop[uv_layer].select = True
-						else:
-							loop.uv_select_vert = True
+					compat.set_uv_face_selected(bm.faces[face_id], uv_layer, True)
 
 				bm.to_mesh(obj.data)
 

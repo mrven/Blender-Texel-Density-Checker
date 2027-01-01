@@ -5,7 +5,7 @@ bl_info = {
 	"wiki_url": "https://github.com/mrven/Blender-Texel-Density-Checker#readme",
 	"tracker_url": "https://github.com/mrven/Blender-Texel-Density-Checker/issues",
 	"doc_url": "https://github.com/mrven/Blender-Texel-Density-Checker#readme",
-	"version": (2026, 1, 1),
+	"version": (2027, 1, 0),
 	"blender": (3, 0, 0),
 	"location": "3D View > Toolbox",
 	"category": "Object",
@@ -21,6 +21,7 @@ from . import (
 	constants,
 	cpp_interface,
 	config_json,
+	compat,
 	utils,
 	core_td_operators,
 	add_td_operators,
@@ -37,6 +38,7 @@ if _needs_reload:
 	constants = importlib.reload(constants)
 	cpp_interface = importlib.reload(cpp_interface)
 	config_json = importlib.reload(config_json)
+	compat = importlib.reload(compat)
 	utils = importlib.reload(utils)
 	core_td_operators = importlib.reload(core_td_operators)
 	add_td_operators = importlib.reload(add_td_operators)

@@ -4,3 +4,5 @@
 x64/
 *.vcxproj.*
 .DS_Store
+__pycache__/
+*.py[cod]

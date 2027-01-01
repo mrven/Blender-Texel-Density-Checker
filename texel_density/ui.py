@@ -133,33 +133,47 @@ def panel_draw(layout, context):
 			row.label(text="Select:")
 			row.prop(td, "select_mode", expand=False)
 
-			row = box.row(align=True)
-			row.label(text="Select Type:")
-			row.prop(td, "select_type", expand=False)
-
-			row = box.row(align=True)
-			if td.select_mode == "FACES_BY_TD" or td.select_mode == "ISLANDS_BY_TD":
-				row.label(text="Texel:")
-			elif td.select_mode == "ISLANDS_BY_SPACE":
-				row.label(text="UV Space:")
-
-			row.prop(td, "select_value")
-
-			if td.select_mode == "FACES_BY_TD" or td.select_mode == "ISLANDS_BY_TD":
-				row.label(text=" " + cur_units)
-			elif td.select_mode == "ISLANDS_BY_SPACE":
-				row.label(text=" %")
-
-			if td.select_type == "EQUAL":
+			if td.select_mode in {"TARGET_TD_FACES", "TARGET_TD_ISLANDS"}:
 				row = box.row(align=True)
-				row.label(text="Select Threshold:")
-				row.prop(td, "select_threshold")
+				row.label(text="Target TD:")
+				row.prop(td, "target_td")
+				row.label(text=f" {cur_units}")
+				row = box.row(align=True)
+				row.label(text="Tolerance:")
+				row.prop(td, "target_td_tolerance")
+				row.label(text=" %")
+			else:
+				row = box.row(align=True)
+				row.label(text="Select Type:")
+				row.prop(td, "select_type", expand=False)
+
+				row = box.row(align=True)
+				if td.select_mode in {"FACES_BY_TD", "ISLANDS_BY_TD"}:
+					row.label(text="Texel:")
+				elif td.select_mode == "ISLANDS_BY_SPACE":
+					row.label(text="UV Space:")
+
+				row.prop(td, "select_value")
+
+				if td.select_mode in {"FACES_BY_TD", "ISLANDS_BY_TD"}:
+					row.label(text=" " + cur_units)
+				elif td.select_mode == "ISLANDS_BY_SPACE":
+					row.label(text=" %")
+
+				if td.select_type == "EQUAL":
+					row = box.row(align=True)
+					row.label(text="Select Threshold:")
+					row.prop(td, "select_threshold")
 
 			row = box.row()
 			if td.select_mode == "FACES_BY_TD":
 				row.operator(add_td_operators.SelectByTDOrUVSpace.bl_idname, text="Select Faces By TD", icon='ZOOM_SELECTED')
 			elif td.select_mode == "ISLANDS_BY_TD":
 				row.operator(add_td_operators.SelectByTDOrUVSpace.bl_idname, text="Select Islands By TD", icon='ZOOM_SELECTED')
+			elif td.select_mode == "TARGET_TD_FACES":
+				row.operator(add_td_operators.SelectByTDOrUVSpace.bl_idname, text="Select Faces Outside Target", icon='ZOOM_SELECTED')
+			elif td.select_mode == "TARGET_TD_ISLANDS":
+				row.operator(add_td_operators.SelectByTDOrUVSpace.bl_idname, text="Select Islands Outside Target", icon='ZOOM_SELECTED')
 			elif td.select_mode == "ISLANDS_BY_SPACE":
 				row.operator(add_td_operators.SelectByTDOrUVSpace.bl_idname, text="Select Islands By UV Space", icon='ZOOM_SELECTED')
 
@@ -168,6 +182,22 @@ def panel_draw(layout, context):
 			row = box.row(align=True)
 			row.label(text="Bake VC Mode:")
 			row.prop(td, "bake_vc_mode", expand=False)
+
+			if td.bake_vc_mode in {"TARGET_TD_FACES", "TARGET_TD_ISLANDS"}:
+				row = box.row(align=True)
+				row.label(text="Target TD:")
+				row.prop(td, "target_td")
+				row.label(text=f" {cur_units}")
+				row = box.row(align=True)
+				row.label(text="Tolerance:")
+				row.prop(td, "target_td_tolerance")
+				row.label(text=" %")
+				row = box.row()
+				row.label(text="Blue: Below | Green: In Range | Red: Above")
+
+			if td.bake_vc_mode == "UV_BOUNDS_TO_VC":
+				row = box.row()
+				row.label(text="Blue: In Bounds | Red: Out of Bounds")
 
 			if td.bake_vc_mode in {"TD_FACES_TO_VC", "TD_ISLANDS_TO_VC"}:
 				row = box.row()
@@ -220,9 +250,17 @@ def panel_draw(layout, context):
 				row = box.row()
 				row.operator(viz_operators.BakeTDToVC.bl_idname, text="Texel Density to VC", icon='RESTRICT_RENDER_OFF')
 
+			if td.bake_vc_mode in {"TARGET_TD_FACES", "TARGET_TD_ISLANDS"}:
+				row = box.row()
+				row.operator(viz_operators.BakeTDToVC.bl_idname, text="Target TD to VC", icon='RESTRICT_RENDER_OFF')
+
 			if td.bake_vc_mode == "UV_SPACE_TO_VC":
 				row = box.row()
 				row.operator(viz_operators.BakeTDToVC.bl_idname, text="UV Space to VC", icon='RESTRICT_RENDER_OFF')
+
+			if td.bake_vc_mode == "UV_BOUNDS_TO_VC":
+				row = box.row()
+				row.operator(viz_operators.BakeTDToVC.bl_idname, text="UV Bounds to VC", icon='RESTRICT_RENDER_OFF')
 
 			if td.bake_vc_mode == "UV_ISLANDS_TO_VC":
 				row = box.row()
@@ -249,7 +287,7 @@ def panel_draw(layout, context):
 # Panel in 3D View
 class TDAddonView3DPanel(bpy.types.Panel):
 	bl_idname = "VIEW3D_PT_texel_density_checker"
-	bl_label = "Texel Density Checker 2026.1"
+	bl_label = "Texel Density Checker 2027.1"
 	bl_space_type = "VIEW_3D"
 	bl_region_type = "UI"
 	bl_category = "Texel Density"
@@ -266,7 +304,7 @@ class TDAddonView3DPanel(bpy.types.Panel):
 # Panel in UV Editor
 class TDAddonUVPanel(bpy.types.Panel):
 	bl_idname = "UV_PT_texel_density_checker"
-	bl_label = "Texel Density Checker 2026.1"
+	bl_label = "Texel Density Checker 2027.1"
 	bl_space_type = "IMAGE_EDITOR"
 	bl_region_type = "UI"
 	bl_category = "Texel Density"

@@ -2,6 +2,14 @@
 TD_VC_NAME = 'td_vis'
 TD_MATERIAL_NAME = 'TD_Checker'
 
+TD_TARGET_BELOW_COLOR = (0.1, 0.35, 1.0, 1.0)
+TD_TARGET_IN_RANGE_COLOR = (0.1, 0.85, 0.2, 1.0)
+TD_TARGET_ABOVE_COLOR = (1.0, 0.12, 0.05, 1.0)
+
+UV_BOUNDS_EPSILON = 1e-6
+UV_BOUNDS_INSIDE_COLOR = (0.1, 0.35, 1.0, 1.0)
+UV_BOUNDS_OUTSIDE_COLOR = (1.0, 0.12, 0.05, 1.0)
+
 
 # URLs
 TD_DOC_URL = 'https://github.com/mrven/Blender-Texel-Density-Checker/blob/master/README.md#documentation'
@@ -68,15 +76,21 @@ TD_DEFAULT_CHECKER_TYPE_ITEMS = TD_CHECKER_TYPE_ITEMS[:2]
 
 TD_BAKE_VC_MODE_ITEMS = (('TD_FACES_TO_VC', 'Texel (by Face)', ''),
 						 ('TD_ISLANDS_TO_VC', 'Texel (by Island)', ''),
+							('TARGET_TD_FACES', 'Target TD (by Face)', ''),
+							('TARGET_TD_ISLANDS', 'Target TD (by Island)', ''),
+						 ('UV_BOUNDS_TO_VC', 'UV Bounds', ''),
 						 ('UV_ISLANDS_TO_VC', 'UV Islands', ''),
 						 ('UV_SPACE_TO_VC', 'UV Space (%)', ''),
 						 ('DISTORTION', 'UV Distortion', ''))
 
-TD_BAKE_UV_ISLANDS_MODE_ITEMS = (('ISLAND', 'By Island', ''),
-                                 ('OVERLAP', 'By Overlap', ''))
+TD_BAKE_UV_ISLANDS_MODE_ITEMS = (('ISLAND', 'By Island', 'Each UV island gets its own color'),
+                                 ('MATCH', 'By Match', 'Identical UV islands share a color'),
+                                 ('OVERLAP', 'By Overlap', 'Intersecting UV islands share a color, including transitive overlaps'))
 
 TD_SELECT_MODE_ITEMS = (('FACES_BY_TD', 'Faces (by Texel)', ''),
                         ('ISLANDS_BY_TD', 'Islands (by Texel)', ''),
+                        ('TARGET_TD_FACES', 'Faces Outside Target TD', ''),
+                        ('TARGET_TD_ISLANDS', 'Islands Outside Target TD', ''),
 						('ISLANDS_BY_SPACE', 'Islands (by UV Space)', ''))
 
 TD_SELECT_TYPE_ITEMS = (('EQUAL', 'Equal To', ''),

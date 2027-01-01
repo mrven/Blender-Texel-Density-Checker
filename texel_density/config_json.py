@@ -39,6 +39,8 @@ def load_or_initialize_prefs():
 
             for k, v in data.items():
                 if k != "bl_idname" and hasattr(prefs, k):
+                    if k in {"default_target_td", "default_target_td_tolerance"}:
+                        v = str(v)
                     setattr(prefs, k, v)
         else:
             print(f"[TD Prefs] No preferences file found at {path}")
@@ -68,6 +70,8 @@ def copy_prefs_to_props(force = False):
         props.checker_type = prefs.default_checker_type
         props.checker_uv_scale = prefs.default_checker_uv_scale
         props.density_set = prefs.default_density_set
+        props.target_td = prefs.default_target_td
+        props.target_td_tolerance = prefs.default_target_td_tolerance
         props.set_method = prefs.default_set_method
         props.rescale_anchor = prefs.default_rescale_anchor
         props.select_mode = prefs.default_select_mode
